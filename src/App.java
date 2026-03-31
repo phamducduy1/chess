@@ -2,7 +2,8 @@ import bagel.*;
 
 public class App extends AbstractGame{
   public static void main(String[] args) {
-    return ;
+    App game = new App();
+    game.run();
   }
 
   @Override
