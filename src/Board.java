@@ -5,6 +5,15 @@ enum PromotionType {
   QUEEN, ROOK, BISHOP, KNIGHT
 }
 
+enum MoveResult {
+  ILLEGAL,
+  NORMAL,
+  PROMOTION_REQUIRED,
+  CHECK,
+  CHECKMATE,
+  STALEMATE
+}
+
 public class Board {
 
   private Piece[][] chessBoard;
@@ -32,6 +41,7 @@ public class Board {
   public Piece getPiece(int row, int col) {
     return chessBoard[row][col];
   }
+
   public Piece getPiece(Position position) {
     return getPiece(position.getRow(), position.getCol());
   }
@@ -80,13 +90,14 @@ public class Board {
    * @param to   the destination position of the piece
    * @return {@code true} if the move is successfully completed, {@code false} otherwise
    */
-  public boolean movePiece(Position from, Position to) {
-    if (from == null || to == null) return false;
-    if (from.notInBound() || to.notInBound()) return false;
-    if(chessBoard[from.getRow()][from.getCol()] == null) return false;
-    if (chessBoard[from.getRow()][from.getCol()].isWhite != this.isWhiteMove) return false;
+  public MoveResult movePiece(Position from, Position to) {
+    if (from == null || to == null) return MoveResult.ILLEGAL;
+    if (from.notInBound() || to.notInBound()) return MoveResult.ILLEGAL;
+    if (chessBoard[from.getRow()][from.getCol()] == null) return MoveResult.ILLEGAL;
+    if (chessBoard[from.getRow()][from.getCol()].isWhite != this.isWhiteMove) return MoveResult.ILLEGAL;
 
     boolean isEnPassantCapture = false;
+    MoveResult returnType = MoveResult.NORMAL;
     Piece moving = chessBoard[from.getRow()][from.getCol()];
     Position capturePos = to;
 
@@ -98,9 +109,9 @@ public class Board {
     }
 
     if (chessBoard[capturePos.getRow()][capturePos.getCol()] == null) {
-      if (!isValidMove(moving, from, to, capturePos)) return false;
+      if (!isValidMove(moving, from, to, capturePos)) return MoveResult.ILLEGAL;
     } else {
-      if (!isValidMove(moving, from, to, capturePos)) return false;
+      if (!isValidMove(moving, from, to, capturePos)) return MoveResult.ILLEGAL;
     }
 
     // Reset all en passant for the same color side
@@ -150,10 +161,10 @@ public class Board {
 
     if (moving instanceof Pawn) {
       if ((moving.isWhite && to.getRow() == 0) || (!moving.isWhite && to.getRow() == 7))
-        promotePawn((Pawn) moving, PromotionType.QUEEN);
+        returnType = MoveResult.PROMOTION_REQUIRED;
     }
     isWhiteMove = !isWhiteMove;
-    return true;
+    return returnType;
   }
 
   /**
@@ -191,7 +202,7 @@ public class Board {
    * @return {@code true} if the move is valid, {@code false} otherwise
    */
   public boolean isValidMove(Piece piece, Position from, Position to, Position capturePos) {
-    if(from.notInBound() || to.notInBound() || capturePos.notInBound()) return false;
+    if (from.notInBound() || to.notInBound() || capturePos.notInBound()) return false;
     // Check if move is valid for the piece
     if (piece instanceof Pawn) {
       if (!piece.isValidMove(to, chessBoard)) return false;
@@ -200,7 +211,7 @@ public class Board {
     } else if (piece instanceof King) {
       if (!piece.isValidMove(to, chessBoard)) return false;
       // If this is a castle move
-      if (from.getCol() - to.getCol() == 2) {
+      if (Math.abs(from.getCol() - to.getCol()) == 2) {
         if (isCheckedAfterMove(piece, from, from)) return false;
         int direction = Integer.compare(to.getCol() - from.getCol(), 0);
         if (isCheckedAfterMove(piece, from, new Position(from.getRow(), from.getCol() + direction))) return false;
@@ -229,7 +240,7 @@ public class Board {
    * @return {@code true} if there is a clear path with no pieces from the start to the end, {@code false} otherwise
    */
   private boolean isClearPath(Position from, Position to) {
-    if(from.notInBound() || to.notInBound()) return false;
+    if (from.notInBound() || to.notInBound()) return false;
     int rowSign = Integer.compare(to.getRow() - from.getRow(), 0);
     int colSign = Integer.compare(to.getCol() - from.getCol(), 0);
 
@@ -315,7 +326,6 @@ public class Board {
     chessBoard[from.getRow()][from.getCol()] = null;
     piece.getPosition().setPosition(to);
 
-
     Position kingPos = piece.isWhite ? whiteKing.getPosition() : blackKing.getPosition();
     List<Piece> pieceList = piece.isWhite ? blackPieces : whitePieces;
     boolean res = false;
@@ -333,6 +343,7 @@ public class Board {
     chessBoard[from.getRow()][from.getCol()] = piece;
     chessBoard[to.getRow()][to.getCol()] = temp;
     piece.getPosition().setPosition(from);
+
     addPiece(capturedPiece);
 
     chessBoard[capturePos.getRow()][capturePos.getCol()] = capturedPiece;
@@ -360,7 +371,7 @@ public class Board {
    * @param pawn the pawn that is going to be promoted
    * @param type the target promotion piece type
    */
-  private void promotePawn(Pawn pawn, PromotionType type) {
+  public void promotePawn(Pawn pawn, PromotionType type) {
     Position pos = pawn.getPosition();
     removePiece(pawn);
     Piece newPiece = getPromotedPiece(pawn, pos.getRow(), pos.getCol(), type);

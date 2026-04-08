@@ -3,10 +3,13 @@ import bagel.util.Colour;
 import bagel.util.Point;
 
 public class App extends AbstractGame {
+  private static final double modifier = 0.8;
   private Board board;
-  private static double modifier = 0.8;
   private Point mousePos;
   private Position dragging;
+  private boolean isPromotionRequired;
+  private Pawn pendingPromotion;
+  private PromotionUI promotionUI;
 
   public App(int width, int height) {
     // Initialise the chess board of size 128 * 8
@@ -14,6 +17,7 @@ public class App extends AbstractGame {
     this.board = new Board();
     mousePos = new Point();
     dragging = null;
+    isPromotionRequired = false;
   }
 
   public static void main(String[] args) {
@@ -22,7 +26,7 @@ public class App extends AbstractGame {
     game.run();
   }
 
-  private void render() {
+  private void renderBoard() {
     Colour navy = new Colour(0.1, 0.2, 0.3);
     double cellSize = Sizes.get().cellSize;
     for (int i = 0; i < 8; i++) {
@@ -31,34 +35,65 @@ public class App extends AbstractGame {
         Drawing.drawRectangle(topLeft, cellSize, cellSize, (i + j) % 2 == 0 ? Colour.WHITE : navy);
       }
     }
-    for(int i = 0; i < 8; i++) {
-      for(int j = 0; j <8; j++) {
+  }
+
+  private void renderPieces() {
+    for (int i = 0; i < 8; i++) {
+      for (int j = 0; j < 8; j++) {
         Piece newPiece = board.getPiece(i, j);
-        if(newPiece == null) continue;
-        if(!newPiece.getPosition().equals(dragging))
+        if (newPiece == null) continue;
+        if (!newPiece.getPosition().equals(dragging))
           newPiece.draw();
         else newPiece.draw(mousePos.x, mousePos.y);
       }
     }
+  }
 
-    Font font = new Font("res/conformable.otf", 32);
 
-    DrawOptions opts = new DrawOptions();
-    opts.setBlendColour(Colour.RED);
-    font.drawString(mousePos.toString(), 300, 300, opts);
+  private void renderPromotionChoice() {
+    promotionUI.render(mousePos);
+  }
+
+  private void render() {
+    renderBoard();
+    renderPieces();
+    if (isPromotionRequired) renderPromotionChoice();
   }
 
   @Override
   public void update(Input input) {
     mousePos = input.getMousePosition();
-    if(input.isDown(Keys.ESCAPE))
+    if (input.isDown(Keys.ESCAPE))
       Window.close();
-    if(input.isDown(MouseButtons.LEFT)) {
-      if(dragging == null) dragging = CoordinateConverter.toBoard(mousePos);
+
+    if (isPromotionRequired) {
+      // Block all board interaction until the player picks a piece
+      if (input.isDown(MouseButtons.LEFT)) {
+        PromotionType choice = promotionUI.getClickedChoice(mousePos);
+        if (choice != null) {
+          board.promotePawn(pendingPromotion, choice);
+          pendingPromotion = null;
+          promotionUI = null;
+          isPromotionRequired = false;
+        }
+      }
+      render();
+      return;
     }
-    if(input.isUp(MouseButtons.LEFT)) {
-      Position translatedPosition = CoordinateConverter.toBoard(mousePos);
-      board.movePiece(dragging, translatedPosition);
+
+    if (input.isDown(MouseButtons.LEFT) && dragging == null) {
+      Position pos = CoordinateConverter.toBoard(mousePos);
+      if (board.getPiece(pos) != null)
+        dragging = pos;
+    }
+    if (input.isUp(MouseButtons.LEFT) && dragging != null) {
+      Position pos = CoordinateConverter.toBoard(mousePos);
+      MoveResult result = board.movePiece(dragging, pos);
+      if (result == MoveResult.PROMOTION_REQUIRED) {
+        pendingPromotion = (Pawn) board.getPiece(pos);
+        promotionUI = new PromotionUI(pendingPromotion.isWhite);
+        isPromotionRequired = true;
+      }
       dragging = null;
     }
 
